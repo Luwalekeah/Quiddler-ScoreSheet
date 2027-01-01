@@ -1,5 +1,33 @@
 import type { NextConfig } from "next";
 
+// Inline script and style stay allowed because Next writes both into the page
+// and the pages are static. Everything else is same origin only. Wiring a
+// backend later needs its origin added to connect-src.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const securityHeaders = [
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // Keeps the app out of search results until search setup is decided.
+  { key: "X-Robots-Tag", value: "noindex" },
+];
+
 const nextConfig: NextConfig = {
   // Next 16 auto-generates AGENTS.md / CLAUDE.md project rule files on
   // every dev/build run. This repo's agent guidance lives in .pipeline/
@@ -7,6 +35,12 @@ const nextConfig: NextConfig = {
   // than committing a duplicate, drifting copy.
   agentRules: false,
   output: "standalone",
+  poweredByHeader: false,
+  // Production only: the dev server needs eval, which this policy blocks.
+  async headers() {
+    if (process.env.NODE_ENV !== "production") return [];
+    return [{ source: "/(.*)", headers: securityHeaders }];
+  },
 };
 
 export default nextConfig;

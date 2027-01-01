@@ -49,3 +49,7 @@ next-env.d.ts
 
 # build pipeline artifacts (spec and review notes, not app source)
 /.pipeline/
+
+# left over from the Python version of this app
+.venv/
+.pytest_cache/
