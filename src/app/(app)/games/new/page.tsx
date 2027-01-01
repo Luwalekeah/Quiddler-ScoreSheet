@@ -9,12 +9,14 @@ import { defaultBonusMode, type BonusMode } from '@/lib/score'
 import { createGameLocal } from '@/lib/sync/engine'
 import { getSupabaseBrowserClient } from '@/lib/db/supabase'
 import { getClientId } from '@/lib/local/idb'
+import { withTimeout } from '@/lib/local/timeout'
 
 export default function NewGamePage() {
   const router = useRouter()
   const [players, setPlayers] = useState<SetupPlayer[]>([])
   const [bonusMode, setBonusMode] = useState<BonusMode>(defaultBonusMode(0))
   const [creating, setCreating] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
 
   const [prevAtOrBelowTwo, setPrevAtOrBelowTwo] = useState(true)
   const atOrBelowTwo = players.length <= 2
@@ -32,37 +34,46 @@ export default function NewGamePage() {
   async function handleCreate() {
     if (!canCreate) return
     setCreating(true)
+    setSaveFailed(false)
 
-    const supabase = getSupabaseBrowserClient()
-    let createdBy: string
-    if (supabase) {
-      const { data } = await supabase.auth.getUser()
-      createdBy = data.user?.id ?? (await getClientId())
-    } else {
-      createdBy = await getClientId()
+    try {
+      const supabase = getSupabaseBrowserClient()
+      const userId = supabase ? (await supabase.auth.getUser()).data.user?.id : undefined
+      const createdBy = userId ?? (await withTimeout(getClientId()))
+
+      const local = await withTimeout(
+        createGameLocal({
+          createdBy,
+          bonusMode,
+          players: players.map((p) => ({ displayName: p.displayName, userId: p.userId })),
+        })
+      )
+
+      // Local write is already durable. Navigate immediately; sync continues
+      // in the background.
+      router.push(`/games/${local.game.id}`)
+    } catch {
+      setSaveFailed(true)
+      setCreating(false)
     }
-
-    const local = await createGameLocal({
-      createdBy,
-      bonusMode,
-      players: players.map((p) => ({ displayName: p.displayName, userId: p.userId })),
-    })
-
-    // Local write is already durable. Navigate immediately; sync continues
-    // in the background.
-    router.push(`/games/${local.game.id}`)
   }
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <AppHeader title="New game" showBack />
 
-      <main className="flex flex-1 flex-col gap-6 px-4 py-4">
+      <main id="main" tabIndex={-1} className="flex flex-1 flex-col gap-6 px-4 py-4">
         <PlayerPicker players={players} onChange={setPlayers} />
         <BonusModePicker playerCount={players.length} value={bonusMode} onChange={setBonusMode} />
       </main>
 
       <div className="bottom-bar sticky bottom-0 border-t border-border bg-surface px-4 py-3">
+        {saveFailed ? (
+          <p role="alert" className="mb-2 text-sm">
+            Quiddler could not save this game on your phone. Allow website data for this site,
+            then reload and try again.
+          </p>
+        ) : null}
         {players.length === 1 ? (
           <p className="mb-2 text-sm text-muted">Add at least one more player.</p>
         ) : null}

@@ -1,9 +1,10 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { computeRound, computeStandings, TOTAL_ROUNDS, type PlayerRoundEntry } from '@/lib/score'
 import type { LocalGame } from '@/lib/local/idb'
 import { entryKey } from '@/lib/local/idb'
+import { loadRound, saveRound } from '@/lib/local/round'
 import RoundNav from './RoundNav'
 import PlayerRow from './PlayerRow'
 import EntrySheet from './EntrySheet'
@@ -18,7 +19,10 @@ const EMPTY_ENTRY: PlayerRoundEntry = { words: [], unused: [] }
 
 /** Round navigation, player list, and the Finish action. One EntrySheet open at a time. */
 export default function ActiveGame({ game, onUpsertEntry, onFinish }: ActiveGameProps) {
-  const [currentRound, setCurrentRound] = useState(1)
+  const gameId = game.game.id
+  // This component only mounts in the browser, after the game is read from disk.
+  const [currentRound, setCurrentRound] = useState(() => loadRound(gameId))
+  useEffect(() => saveRound(gameId, currentRound), [gameId, currentRound])
   const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null)
   const [finishing, setFinishing] = useState(false)
   const rowRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map())
@@ -77,7 +81,9 @@ export default function ActiveGame({ game, onUpsertEntry, onFinish }: ActiveGame
     const confirmed = window.confirm('Finish the game? This locks in the final standings.')
     if (!confirmed) return
     setFinishing(true)
+    // A finished game replaces this screen. A failed save leaves it here.
     await onFinish()
+    setFinishing(false)
   }
 
   function handlePrevious() {
@@ -95,7 +101,7 @@ export default function ActiveGame({ game, onUpsertEntry, onFinish }: ActiveGame
         }}
       />
 
-      <main className="scroll-under-bottom-bar flex-1 overflow-y-auto">
+      <main id="main" tabIndex={-1} className="scroll-under-bottom-bar flex-1 overflow-y-auto">
         {players.map((p) => (
           <div key={p.id}>
             <PlayerRow

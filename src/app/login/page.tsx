@@ -22,12 +22,14 @@ function LoginForm() {
 
   if (!isSupabaseConfigured()) {
     return (
-      <main className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center"
+      >
         <h1 className="text-xl font-semibold">Accounts aren&apos;t set up yet</h1>
         <p className="max-w-sm text-muted">
-          This device isn&apos;t connected to a server. You can still score a full
-          game. It saves on this phone and will sync once accounts are
-          available.
+          You can still score a full game. Scores save on this phone only.
         </p>
         <Link
           href="/games"
@@ -63,7 +65,7 @@ function LoginForm() {
   }
 
   return (
-    <main className="flex flex-1 flex-col justify-center gap-6 px-6 py-16">
+    <main id="main" tabIndex={-1} className="flex flex-1 flex-col justify-center gap-6 px-6 py-16">
       <div className="text-center">
         <h1 className="text-xl font-semibold">Sign in to Quiddler ScoreSheet</h1>
         <p className="mt-2 text-muted">We&apos;ll email you a link. No password to remember.</p>

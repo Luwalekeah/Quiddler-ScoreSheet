@@ -5,6 +5,7 @@ import Link from 'next/link'
 import AppHeader from '@/components/AppHeader'
 import { isSupabaseConfigured } from '@/lib/db/config'
 import { listGames, type LocalGame } from '@/lib/local/idb'
+import { withTimeout } from '@/lib/local/timeout'
 import { pull } from '@/lib/sync/engine'
 
 interface WinTotal {
@@ -34,12 +35,19 @@ function computeWinTotals(games: LocalGame[]): WinTotal[] {
 export default function GamesListPage() {
   const [games, setGames] = useState<LocalGame[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
 
     void (async () => {
-      const local = await listGames()
+      let local: LocalGame[]
+      try {
+        local = await withTimeout(listGames())
+      } catch {
+        if (!cancelled) setFailed(true)
+        return
+      }
       if (cancelled) return
       setGames(local)
       setLoaded(true)
@@ -63,7 +71,7 @@ export default function GamesListPage() {
     <div className="flex min-h-full flex-1 flex-col">
       <AppHeader title="Quiddler ScoreSheet" />
 
-      <main className="flex-1 px-4 py-4">
+      <main id="main" tabIndex={-1} className="flex-1 px-4 py-4">
         {winTotals.length > 0 ? (
           <section className="mb-6">
             <h2 className="mb-2 text-sm font-medium text-muted">Wins</h2>
@@ -91,7 +99,12 @@ export default function GamesListPage() {
             </Link>
           </div>
 
-          {!loaded ? null : games.length === 0 ? (
+          {failed ? (
+            <div role="alert" className="text-sm">
+              <p className="font-medium">Quiddler could not read your saved games.</p>
+              <p className="mt-1 text-muted">Allow website data for this site, then reload.</p>
+            </div>
+          ) : !loaded ? null : games.length === 0 ? (
             <p className="text-sm text-muted">No games yet. Start one to begin scoring.</p>
           ) : (
             <ul className="flex flex-col gap-2">

@@ -24,10 +24,11 @@ export default function GameDetail({ game, onReopen }: GameDetailProps) {
     if (!confirmed) return
     setReopening(true)
     await onReopen()
+    setReopening(false)
   }
 
   return (
-    <main className="flex flex-1 flex-col gap-6 px-4 py-4">
+    <main id="main" tabIndex={-1} className="flex flex-1 flex-col gap-6 px-4 py-4">
       <section>
         <h2 className="mb-2 text-lg font-semibold">Final standings</h2>
         <StandingsTable players={game.players} />

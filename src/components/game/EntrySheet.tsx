@@ -83,6 +83,7 @@ export default function EntrySheet({ playerName, roundNumber, entry, onChange }:
 
       <div className="mt-4">
         <ChallengeControl
+          disabled={manual}
           value={entry.challengeDelta ?? 0}
           onChange={(challengeDelta) => onChange({ ...entry, challengeDelta })}
         />

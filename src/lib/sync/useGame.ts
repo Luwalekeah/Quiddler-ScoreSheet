@@ -7,9 +7,10 @@
  * .pipeline/spec.md section 3, "Read and hydrate path".
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PlayerRoundEntry } from '../score'
-import { loadGame, type LocalGame } from '../local/idb'
+import { entryKey, loadGame, type LocalEntry, type LocalGame } from '../local/idb'
+import { withTimeout } from '../local/timeout'
 import {
   addPlayerLocal,
   finishGameLocal,
@@ -27,6 +28,10 @@ export interface UseGameResult {
   loading: boolean
   /** True only when this device has never opened this game and is offline. */
   unavailableOffline: boolean
+  /** True when this phone's storage could not be read: blocked or not answering. */
+  storageFailed: boolean
+  /** True when the last change could not be written to this phone. */
+  saveFailed: boolean
   syncStatus: SyncStatus
   pendingCount: number
   upsertEntry: (
@@ -41,9 +46,18 @@ export interface UseGameResult {
 }
 
 export function useGame(gameId: string | undefined): UseGameResult {
-  const [game, setGame] = useState<LocalGame | undefined>(undefined)
+  const [saved, setGame] = useState<LocalGame | undefined>(undefined)
+  /** Entries on screen that are not written yet, by entry key. */
+  const [unsaved, setUnsaved] = useState<Record<string, LocalEntry>>({})
+  const [saveFailed, setSaveFailed] = useState(false)
+  const lastWrite = useRef<Promise<void>>(Promise.resolve())
+  const game = useMemo(
+    () => saved && { ...saved, entries: { ...saved.entries, ...unsaved } },
+    [saved, unsaved],
+  )
   const [loading, setLoading] = useState(true)
   const [unavailableOffline, setUnavailableOffline] = useState(false)
+  const [storageFailed, setStorageFailed] = useState(false)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced')
   const [pendingCount, setPendingCount] = useState(0)
   const roundIdByNumber = useRef<Map<number, string>>(new Map())
@@ -54,7 +68,16 @@ export function useGame(gameId: string | undefined): UseGameResult {
     let cancelled = false
 
     void (async () => {
-      const local = await hydrate(gameId)
+      let local: LocalGame | undefined
+      try {
+        local = await withTimeout(hydrate(gameId))
+      } catch {
+        if (!cancelled) {
+          setStorageFailed(true)
+          setLoading(false)
+        }
+        return
+      }
       if (cancelled) return
       setGame(local)
       setLoading(false)
@@ -97,37 +120,70 @@ export function useGame(gameId: string | undefined): UseGameResult {
     roundIdByNumber.current = new Map((game?.rounds ?? []).map((r) => [r.round_number, r.id]))
   }, [game?.rounds])
 
+  // One write at a time. Each reads the saved game before changing it, so two
+  // at once would drop the first change. Failure is reported, not thrown.
+  const save = useCallback((write: () => Promise<LocalGame>): Promise<void> => {
+    const next = lastWrite.current
+      .then(() => withTimeout(write()))
+      .then(
+        (updated) => {
+          setGame(updated)
+          setSaveFailed(false)
+        },
+        () => setSaveFailed(true),
+      )
+    lastWrite.current = next
+    return next
+  }, [])
+
   const upsertEntry = useCallback(
     async (roundNumber: number, gamePlayerId: string, patch: PlayerRoundEntry) => {
       if (!gameId) return
       const roundId = roundIdByNumber.current.get(roundNumber)
       if (!roundId) return
-      const updated = await upsertEntryLocal(gameId, roundId, roundNumber, gamePlayerId, patch)
-      setGame(updated)
+
+      // Show the change before it is written. The inputs are controlled by this
+      // state, so a key typed before the write lands would otherwise be lost.
+      const key = entryKey(roundNumber, gamePlayerId)
+      const shown: LocalEntry = {
+        ...patch,
+        gamePlayerId,
+        roundNumber,
+        updatedAt: new Date().toISOString(),
+        clientId: '',
+      }
+      setUnsaved((current) => ({ ...current, [key]: shown }))
+
+      await save(() => upsertEntryLocal(gameId, roundId, roundNumber, gamePlayerId, patch))
+
+      // A newer edit of this entry may still be waiting. Keep that one.
+      setUnsaved((current) => {
+        if (current[key] !== shown) return current
+        const rest = { ...current }
+        delete rest[key]
+        return rest
+      })
     },
-    [gameId],
+    [gameId, save],
   )
 
   const addPlayer = useCallback(
     async (displayName: string, userId: string | null) => {
       if (!gameId) return
-      const updated = await addPlayerLocal(gameId, displayName, userId)
-      setGame(updated)
+      await save(() => addPlayerLocal(gameId, displayName, userId))
     },
-    [gameId],
+    [gameId, save],
   )
 
   const finishGame = useCallback(async () => {
     if (!gameId) return
-    const updated = await finishGameLocal(gameId)
-    setGame(updated)
-  }, [gameId])
+    await save(() => finishGameLocal(gameId))
+  }, [gameId, save])
 
   const reopenGame = useCallback(async () => {
     if (!gameId) return
-    const updated = await reopenGameLocal(gameId)
-    setGame(updated)
-  }, [gameId])
+    await save(() => reopenGameLocal(gameId))
+  }, [gameId, save])
 
   const refresh = useCallback(async () => {
     if (!gameId) return
@@ -143,6 +199,8 @@ export function useGame(gameId: string | undefined): UseGameResult {
     game,
     loading,
     unavailableOffline,
+    storageFailed,
+    saveFailed,
     syncStatus,
     pendingCount,
     upsertEntry,

@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { isSupabaseConfigured } from '@/lib/db/config'
 import { getClockSkewWarning, retryDeadLetter, type SyncStatus } from '@/lib/sync/engine'
 
 const LABELS: Record<SyncStatus, string> = {
@@ -24,11 +25,29 @@ export interface SyncBadgeProps {
 
 export default function SyncBadge({ status, pending }: SyncBadgeProps) {
   const [open, setOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
+  const close = useCallback(() => {
+    setOpen(false)
+    buttonRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') close()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, close])
 
   return (
     <div className="relative">
       <button
+        ref={buttonRef}
         type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
         aria-live="polite"
         aria-label={`Sync status: ${LABELS[status]}`}
         onClick={() => setOpen((v) => !v)}
@@ -41,14 +60,16 @@ export default function SyncBadge({ status, pending }: SyncBadgeProps) {
         </span>
       </button>
 
-      {open ? <SyncDetails status={status} onClose={() => setOpen(false)} /> : null}
+      {open ? <SyncDetails status={status} onClose={close} /> : null}
     </div>
   )
 }
 
 function SyncDetails({ status, onClose }: { status: SyncStatus; onClose: () => void }) {
   const [retrying, setRetrying] = useState(false)
-  const skew = getClockSkewWarning()
+  // Without a backend nothing ever leaves the phone, so no sync is promised.
+  const localOnly = !isSupabaseConfigured()
+  const skew = !localOnly && getClockSkewWarning()
 
   async function handleRetry() {
     setRetrying(true)
@@ -66,7 +87,11 @@ function SyncDetails({ status, onClose }: { status: SyncStatus; onClose: () => v
     >
       <p className="font-medium">{LABELS[status]}</p>
 
-      {status === 'offline' ? (
+      {localOnly ? (
+        <p className="mt-2 text-sm text-muted">
+          Your scores are saved on this phone only. Other devices cannot see them.
+        </p>
+      ) : status === 'offline' ? (
         <p className="mt-2 text-sm text-muted">
           Your scores are saved on this phone. They will sync when you are back online.
         </p>

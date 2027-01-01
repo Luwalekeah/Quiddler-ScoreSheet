@@ -1,5 +1,7 @@
 'use client'
 
+import SignedNumberField from './SignedNumberField'
+
 export interface ManualScoreToggleProps {
   value: number | null | undefined
   onChange: (next: number | null) => void
@@ -26,17 +28,15 @@ export default function ManualScoreToggle({ value, onChange }: ManualScoreToggle
       </label>
 
       {manual ? (
-        <input
-          type="number"
-          inputMode="numeric"
-          aria-label="Typed round total"
-          value={value ?? 0}
-          onChange={(e) => {
-            const n = Number(e.target.value)
-            onChange(Number.isFinite(n) ? n : 0)
-          }}
-          className="tabular min-h-touch mt-2 w-28 rounded-lg border border-control bg-surface px-3"
-        />
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <SignedNumberField
+            ariaLabel="Typed round total"
+            value={value ?? 0}
+            onChange={onChange}
+            signLabel={() => 'Negative total'}
+            className="tabular min-h-touch w-28 rounded-lg border border-control bg-surface px-3"
+          />
+        </div>
       ) : null}
     </div>
   )
