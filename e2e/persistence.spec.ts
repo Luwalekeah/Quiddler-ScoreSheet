@@ -147,7 +147,7 @@ test('a lost challenge can be typed as a negative', async ({ page }) => {
   // +13, awarding points for a challenge the player lost.
   const input = page.locator('#challenge-adjustment')
   await input.click()
-  await input.press('Meta+a')
+  await input.press('ControlOrMeta+a')
   await page.keyboard.type('-13')
   await expect(input).toHaveValue('-13')
 
@@ -163,7 +163,7 @@ test('the challenge sign is reachable without a minus key', async ({ page }) => 
   // to be operable as a control.
   const input = page.locator('#challenge-adjustment')
   await input.click()
-  await input.press('Meta+a')
+  await input.press('ControlOrMeta+a')
   await page.keyboard.type('13')
 
   await page.getByRole('button', { name: 'Won challenge' }).click()
