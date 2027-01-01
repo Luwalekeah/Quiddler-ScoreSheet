@@ -36,6 +36,15 @@ const nextConfig: NextConfig = {
   agentRules: false,
   output: "standalone",
   poweredByHeader: false,
+  // No page resizes images, and the Dockerfile removes the library that would.
+  images: { unoptimized: true },
+  // Fixes the backend settings at build time. A missing one would otherwise be
+  // read from the running container by server code only, and sign in would turn
+  // on there while the browser had no backend.
+  env: {
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+  },
   // Production only: the dev server needs eval, which this policy blocks.
   async headers() {
     if (process.env.NODE_ENV !== "production") return [];
