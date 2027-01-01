@@ -50,6 +50,9 @@ next-env.d.ts
 # build pipeline artifacts (spec and review notes, not app source)
 /.pipeline/
 
+# written by scripts/third-party-licenses.mjs before each build
+/public/third-party-licenses.txt
+
 # left over from the Python version of this app
 .venv/
 .pytest_cache/

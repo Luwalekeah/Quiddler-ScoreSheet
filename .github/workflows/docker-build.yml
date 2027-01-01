@@ -60,6 +60,19 @@ jobs:
           curl -fsS -o /dev/null http://localhost:3000/manifest.webmanifest
           curl -fsS -o /dev/null http://localhost:3000/sw.js
           test "$(docker inspect -f '{{.State.Running}}' quiddler)" = true
+      - name: Check what the image ships
+        run: |
+          docker run --rm --user 0 --entrypoint sh quiddler:ci -c '
+            set -e
+            found=$(find / -xdev \( -path "*node_modules/sharp" -o -path "*node_modules/@img" -o -name "libvips*" \))
+            if [ -n "$found" ]; then echo "$found"; exit 1; fi
+            test -s /app/public/third-party-licenses.txt
+            ls /app/licenses
+            cat /app/licenses/alpine-packages.txt
+            ls /app/node_modules /usr/local/lib/node_modules /opt
+            ls /usr/local/LICENSE /usr/local/lib/node_modules/npm/LICENSE /opt/yarn-*/LICENSE
+          '
+          docker inspect -f '{{json .Config.Labels}}' quiddler:ci
       - name: Show container logs
         if: failure()
         run: docker logs quiddler

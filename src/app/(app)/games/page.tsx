@@ -142,6 +142,17 @@ export default function GamesListPage() {
             </ul>
           )}
         </section>
+
+        {/* The wording is the README's, word for word. e2e/legal.spec.ts holds the two together. */}
+        <footer className="mt-8 text-xs text-muted">
+          <p>
+            Quiddler is a trademark of Cannei, LLC. This is an unofficial score keeping tool and is
+            not affiliated with or endorsed by the publisher.
+          </p>
+          <a href="/third-party-licenses.txt" className="inline-flex min-h-touch items-center underline">
+            Open source licenses
+          </a>
+        </footer>
       </main>
     </div>
   )
